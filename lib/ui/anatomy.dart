@@ -245,7 +245,7 @@ class Anatomy {
       }
     }
     // relieves de la piel
-    for (final p in b.skinLines()) {
+    for (final p in [...b.skinLines(), ...b.fingerLines()]) {
       _detail('pie', p, const Color(0xFFFFE1D3), 1.1, alpha: .28);
       _detail('pie', mirror(p), const Color(0xFFFFE1D3), 1.1, alpha: .28);
     }

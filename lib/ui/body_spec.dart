@@ -28,6 +28,7 @@ class BodySpec {
     required this.wCalf,
     required this.wAnk,
     this.chest = 0,
+    this.handScale = 1,
   });
 
   final double headW, headTop, headH, neckX, neckBaseY;
@@ -38,6 +39,7 @@ class BodySpec {
   final Offset hip, knee, ankle;
   final double wTh, wK, wCalf, wAnk;
   final int chest; // 0 neutro, 1 pectoral, 2 pecho
+  final double handScale;
 
   static Offset _n(Offset a, Offset b) {
     final d = (b - a) / (b - a).distance;
@@ -50,7 +52,7 @@ class BodySpec {
   /// Puntos de la mitad izquierda, de la coronilla a la entrepierna.
   List<Offset> half() {
     final hw = headW, t = headTop, hh = headH;
-    final n1 = _n(sh, el), d1 = _d(sh, el), n2 = _n(el, wr), d2 = _d(el, wr);
+    final n1 = _n(sh, el), d1 = _d(sh, el), n2 = _n(el, wr);
     final nl = _n(hip, knee), nc = _n(knee, ankle);
     final jawY = t + hh * .8;
     return [
@@ -69,14 +71,7 @@ class BodySpec {
       _l(sh, el, .45) + n1 * (wUp * .47),
       el + (n1 + n2) / 2 * (wEl / 2),
       _l(el, wr, .28) + n2 * (wFore / 2),
-      wr + n2 * (wWr / 2),
-      wr + d2 * 18 + n2 * (wWr / 2 + 2), // mano
-      wr + d2 * 46 + n2 * 5,
-      wr + d2 * 53 - n2 * 1,
-      wr + d2 * 47 - n2 * 8,
-      wr + d2 * 28 - n2 * (wWr / 2 + 1),
-      wr + d2 * 15 - n2 * (wWr / 2 + 5), // pulgar
-      wr - n2 * (wWr / 2),
+      ...hand(),
       _l(el, wr, .3) - n2 * (wFore / 2 * .86),
       el - (n1 + n2) / 2 * (wEl / 2),
       _l(sh, el, .5) - n1 * (wUp * .44),
@@ -99,6 +94,40 @@ class BodySpec {
       knee - nl * (wK / 2),
       _l(hip, knee, .5) - nl * (wTh * .38),
       Offset(200, crotchY),
+    ];
+  }
+
+  /// Mano en posición anatómica: palma al frente y pulgar hacia fuera.
+  /// Va de la muñeca exterior a la interior.
+  List<Offset> hand() {
+    final n2 = _n(el, wr), d2 = _d(el, wr);
+    final h = wWr / 2, k = handScale;
+    Offset q(double along, double side) => wr + d2 * (along * k) + n2 * side;
+    return [
+      q(0, h),
+      q(8, h + 3),
+      q(18, h + 6 * k), // eminencia del pulgar
+      q(30, h + 7 * k),
+      q(37, h + 4.5 * k), // punta del pulgar
+      q(33, h + 1.5),
+      q(44, h + 3),
+      q(56, h + 1),
+      q(63, 5),
+      q(66, -1), // yemas
+      q(63, -7),
+      q(52, -h - 3),
+      q(30, -h - 3.5),
+      q(10, -h - 1),
+      q(0, -h),
+    ];
+  }
+
+  /// Separación de los dedos (mitad izquierda).
+  List<Path> fingerLines() {
+    final n2 = _n(el, wr), d2 = _d(el, wr), k = handScale;
+    return [
+      for (final side in [-6.0, -1.0, 4.0])
+        smoothStroke([wr + d2 * (47 * k) + n2 * side, wr + d2 * (60 * k) + n2 * side * 1.05]),
     ];
   }
 
@@ -140,20 +169,20 @@ const Map<String, BodySpec> bodySpecs = {
     sh: Offset(100, 196), el: Offset(70, 350), wr: Offset(54, 512), wUp: 42, wEl: 30, wFore: 35, wWr: 23,
     torso: [Offset(110, 258), Offset(112, 312), Offset(116, 364), Offset(118, 400), Offset(115, 456), Offset(112, 508), Offset(113, 548)],
     crotchY: 590, hip: Offset(158, 566), knee: Offset(162, 656), ankle: Offset(158, 736),
-    wTh: 88, wK: 42, wCalf: 48, wAnk: 22,
+    wTh: 88, wK: 42, wCalf: 48, wAnk: 22, handScale: 1.06,
   ),
   'mujer': BodySpec(
     headW: 46, headTop: 16, headH: 114, neckX: 182, neckBaseY: 172, chest: 2,
     sh: Offset(110, 202), el: Offset(84, 350), wr: Offset(68, 510), wUp: 29, wEl: 22, wFore: 26, wWr: 17,
     torso: [Offset(117, 262), Offset(116, 300), Offset(119, 350), Offset(121, 396), Offset(110, 452), Offset(101, 510), Offset(103, 548)],
     crotchY: 592, hip: Offset(151, 568), knee: Offset(163, 656), ankle: Offset(160, 736),
-    wTh: 94, wK: 38, wCalf: 40, wAnk: 18,
+    wTh: 94, wK: 38, wCalf: 40, wAnk: 18, handScale: .93,
   ),
   'nino': BodySpec(
     headW: 58, headTop: 0, headH: 138, neckX: 182, neckBaseY: 172,
     sh: Offset(110, 200), el: Offset(88, 336), wr: Offset(78, 466), wUp: 30, wEl: 25, wFore: 27, wWr: 19,
     torso: [Offset(116, 264), Offset(117, 314), Offset(118, 364), Offset(117, 400), Offset(113, 452), Offset(112, 506), Offset(114, 546)],
     crotchY: 586, hip: Offset(158, 564), knee: Offset(164, 630), ankle: Offset(161, 694),
-    wTh: 80, wK: 40, wCalf: 40, wAnk: 21,
+    wTh: 80, wK: 40, wCalf: 40, wAnk: 21, handScale: .85,
   ),
 };
