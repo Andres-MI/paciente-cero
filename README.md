@@ -2,6 +2,11 @@
 
 Juego de estrategia en Flutter: diriges un patógeno (virus, bacteria, hongo o parásito) que invade un cuerpo humano órgano a órgano, mientras el sistema inmune y los médicos buscan el tratamiento. Funciona en Android, iOS, web, Windows, macOS y Linux.
 
+## Cuerpos y estilos
+
+- Cinco estilos de mapa: anatomía translúcida, holograma clínico, radiografía, cámara térmica y mapa de campaña. Se eligen al empezar y se pueden cambiar en la partida con el botón de la paleta.
+- Tres siluetas de adulto (neutra, masculina y femenina). El modo fácil, «Niño», usa siempre el cuerpo infantil.
+
 ## Ejecutar
 
 ```bash
@@ -23,6 +28,7 @@ Para publicar en Google Play hace falta firmar con tu propia clave: https://docs
 
 ## Estructura
 
+- `lib/ui/body_spec.dart`: proporciones de cada silueta; el contorno se genera a partir de las articulaciones.
 - `lib/game/data.dart`: órganos, rutas, tipos de patógeno, dificultades y las 46 mejoras con sus datos reales.
 - `lib/game/engine.dart`: simulación (crecimiento, contagio entre órganos, sistema inmune, fiebre, tratamiento, barrera hematoencefálica) y guardado en JSON.
 - `lib/game/storage.dart`: guardado automático de la partida en el dispositivo.

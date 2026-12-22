@@ -50,7 +50,7 @@ class BodyView extends StatelessWidget {
       final r = left ? Rect.fromLTWH(0, y - 18, 110, 32) : Rect.fromLTWH(kW - 110, y - 18, 110, 32);
       if (r.contains(l)) return onOrgan(k);
     }
-    final k = Anatomy.instance.hit(b);
+    final k = Anatomy.of(game.sil).hit(b);
     if (k != null) onOrgan(k);
   }
 }
@@ -58,7 +58,7 @@ class BodyView extends StatelessWidget {
 class BodyPainter extends CustomPainter {
   BodyPainter(this.g, Listenable frame) : super(repaint: frame);
   final Game g;
-  final Anatomy a = Anatomy.instance;
+  Anatomy get a => Anatomy.of(g.sil);
   static final Map<String, (ui.PathMetric, Path)> _routePaths = {};
   static final Map<String, TextPainter> _text = {};
 
@@ -98,20 +98,66 @@ class BodyPainter extends CustomPainter {
 
     canvas.save();
     canvas.translate(kBodyX, 0);
-    canvas.drawPicture(a.picture);
-    _organOverlays(canvas, t, pc);
+    canvas.drawPicture(a.picture(g.style));
+    _organOverlays(canvas, t, infectionColor(g.style, pc));
     _bbb(canvas, t);
     _routes(canvas, t);
     _particles(canvas);
     _bubbles(canvas, t, pc);
     canvas.restore();
 
-    _labels(canvas, pc);
+    _labels(canvas, infectionColor(g.style, pc));
     canvas.restore();
   }
 
+  /// Color con el que se pinta la infección en cada estilo.
+  static Color infectionColor(String style, Color pc) => switch (style) {
+        'holograma' => const Color(0xFFFF3BD4),
+        'rayos' => const Color(0xFFFFB347),
+        'termica' => const Color(0xFFFFF59D),
+        'mapa' => const Color(0xFFE63946),
+        _ => pc,
+      };
+
   void _background(Canvas c, Size s, double t) {
     final r = Offset.zero & s;
+    final ctr = s.center(Offset.zero);
+    switch (g.style) {
+      case 'holograma':
+        c.drawRect(r, Paint()..color = const Color(0xFF021018));
+        final ln = Paint()..color = const Color(0xFF39D0FF).withValues(alpha: .05);
+        for (var y = 0.0; y < s.height; y += 4) {
+          c.drawRect(Rect.fromLTWH(0, y, s.width, 1), ln);
+        }
+        final ring = Paint()
+          ..style = PaintingStyle.stroke
+          ..color = const Color(0xFF39D0FF).withValues(alpha: .1);
+        for (var i = 1; i <= 3; i++) {
+          final rad = min(s.width, s.height) * .17 * i;
+          for (var a = 0.0; a < 2 * pi; a += .08) {
+            c.drawArc(Rect.fromCircle(center: ctr, radius: rad), a + t * .05 * (i.isEven ? 1 : -1), .03, false, ring);
+          }
+        }
+        return;
+      case 'rayos':
+        c.drawRect(r, Paint()
+          ..shader = ui.Gradient.radial(ctr, max(s.width, s.height) * .7, const [Color(0xFF14263A), Color(0xFF03070D)]));
+        return;
+      case 'termica':
+        c.drawRect(r, Paint()
+          ..shader = ui.Gradient.radial(ctr, max(s.width, s.height) * .7, const [Color(0xFF120624), Color(0xFF05020B)]));
+        return;
+      case 'mapa':
+        c.drawRect(r, Paint()
+          ..shader = ui.Gradient.radial(ctr, max(s.width, s.height) * .7, const [Color(0xFF16364D), Color(0xFF0A1A28)]));
+        final iso = Paint()..style = PaintingStyle.stroke;
+        for (var i = 0; i < 6; i++) {
+          iso.color = const Color(0xFF5A8FB0).withValues(alpha: .16 - i * .022);
+          final w = min(s.width, s.height) * (.42 + i * .16);
+          c.drawOval(Rect.fromCenter(center: ctr, width: w, height: w * 1.5), iso);
+        }
+        return;
+    }
     c.drawRect(r, Paint()
       ..shader = ui.Gradient.radial(s.center(Offset.zero), max(s.width, s.height) * .7,
           [const Color(0xFF0D2A33), AppColors.bg], const [0, 1]));
@@ -157,7 +203,7 @@ class BodyPainter extends CustomPainter {
       if (o.i > 0 || o.d > 0) {
         c.save();
         c.clipPath(vis);
-        if (o.i > 0) {
+        if (o.i > 0 && g.style != 'mapa') {
           c.drawPath(vis, Paint()..color = pc.withValues(alpha: min(.42, o.i * .5)));
         }
         final cols = a.colonies[k]!;
@@ -168,15 +214,14 @@ class BodyPainter extends CustomPainter {
           final gi = ((o.i - th * .85) * 5).clamp(0.0, 1.0);
           if (gi > 0) {
             final rr = r * gi * (.85 + .15 * sin(t * 2.2 + j));
-            c.drawCircle(p, rr * 1.5, Paint()..color = pc.withValues(alpha: .22));
-            c.drawCircle(p, rr, Paint()..color = pc.withValues(alpha: .55));
-            c.drawCircle(p, rr * .4, Paint()..color = lighten(pc, .6).withValues(alpha: .8));
+            _colony(c, p, rr, pc);
           }
           final gd = ((o.d - (1 - th) * .85) * 5).clamp(0.0, 1.0);
           if (gd > 0) {
             c.drawCircle(p + Offset(r * .3, -r * .2), r * gd * .9, Paint()..color = const Color(0xFF1A0B0D).withValues(alpha: .75));
           }
         }
+        if (g.style == 'mapa' && o.i > 0) _hatch(c, k, o.i, pc);
         if (o.d > 0) {
           c.drawPath(vis, Paint()..color = const Color(0xFF120608).withValues(alpha: o.d * .6));
         }
@@ -206,6 +251,53 @@ class BodyPainter extends CustomPainter {
           ..color = Colors.white);
       }
     }
+  }
+
+  void _colony(Canvas c, Offset p, double rr, Color ic) {
+    switch (g.style) {
+      case 'holograma':
+        c.drawCircle(p, rr * .9, Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.3
+          ..color = lighten(ic, .3));
+        c.drawCircle(p, rr * .32, Paint()..color = lighten(ic, .7));
+      case 'rayos':
+        c.drawCircle(p, rr * 1.1, Paint()
+          ..color = ic.withValues(alpha: .7)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, rr * .5 + .5));
+      case 'termica':
+        c.drawCircle(p, rr * 1.35, Paint()
+          ..color = ic.withValues(alpha: .65)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, rr * .5 + .5));
+        c.drawCircle(p, rr * .55, Paint()..color = Colors.white);
+      case 'mapa':
+        break; // el mapa usa territorio rayado
+      default:
+        c.drawCircle(p, rr * 1.5, Paint()..color = ic.withValues(alpha: .22));
+        c.drawCircle(p, rr, Paint()..color = ic.withValues(alpha: .55));
+        c.drawCircle(p, rr * .4, Paint()..color = lighten(ic, .6).withValues(alpha: .8));
+    }
+  }
+
+  /// Territorio conquistado: rayado rojo sobre las colonias crecidas.
+  void _hatch(Canvas c, String k, double inf, Color ic) {
+    final cols = a.colonies[k]!;
+    final area = Path();
+    for (var j = 0; j < cols.length; j++) {
+      final gi = ((inf - j / cols.length * .85) * 5).clamp(0.0, 1.0);
+      if (gi > 0) area.addOval(Rect.fromCircle(center: cols[j].$1, radius: cols[j].$2 * 1.6 * gi));
+    }
+    final b = a.visible[k]!.getBounds();
+    c.save();
+    c.clipPath(area);
+    c.drawRect(b, Paint()..color = ic.withValues(alpha: .35));
+    final ln = Paint()
+      ..color = ic
+      ..strokeWidth = 2.2;
+    for (var x = b.left - b.height; x < b.right; x += 6) {
+      c.drawLine(Offset(x, b.bottom), Offset(x + b.height, b.top), ln);
+    }
+    c.restore();
   }
 
   void _bbb(Canvas c, double t) {

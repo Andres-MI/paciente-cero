@@ -55,8 +55,9 @@ class Fx {
 enum Phase { entry, play, end }
 
 class Game extends ChangeNotifier {
-  Game({required this.type, required this.name, required this.diff, Random? rng})
+  Game({required this.type, required this.name, required this.diff, this.style = 'translucido', String sil = 'neutra', Random? rng})
       : rng = rng ?? Random(),
+        sil = diff == 'easy' ? 'nino' : sil,
         pts = pathogens[type]!.points {
     for (final k in organOrder) {
       org[k] = OrganState();
@@ -66,6 +67,8 @@ class Game extends ChangeNotifier {
 
   final Random rng;
   final String type, name, diff;
+  final String sil; // neutra | hombre | mujer | nino
+  String style;
   Phase phase = Phase.entry;
   int t = 0;
   int pts;
@@ -188,6 +191,11 @@ class Game extends ChangeNotifier {
     if (bubbles.length > 6) return;
     final a = anchor[k]!;
     bubbles.add(Bubble(k, a + Offset(rng.nextDouble() * 28 - 14, rng.nextDouble() * 28 - 14), v, clock));
+  }
+
+  void setStyle(String s) {
+    style = s;
+    notifyListeners();
   }
 
   void begin(String k) {
@@ -383,7 +391,7 @@ class Game extends ChangeNotifier {
 
   // Guardado
   Map<String, dynamic> toJson() => {
-        'v': 1, 'type': type, 'name': name, 'diff': diff, 'phase': phase.name, 't': t, 'pts': pts,
+        'v': 1, 'type': type, 'name': name, 'diff': diff, 'style': style, 'sil': sil, 'phase': phase.name, 't': t, 'pts': pts,
         'own': own, 'bought': bought, 'org': org.map((k, v) => MapEntry(k, v.toJson())),
         'alert': alert, 'susp': susp, 'cure': cure, 'hp': hp, 'curing': curing, 'treat': treat,
         'sealed': sealed, 'hosp': hosp, 'icu': icu, 'flags': flags.toList(),
@@ -392,7 +400,7 @@ class Game extends ChangeNotifier {
 
   static Game? fromJson(Map<String, dynamic> j) {
     if (j['v'] != 1 || !pathogens.containsKey(j['type'])) return null;
-    final g = Game(type: j['type'], name: j['name'], diff: j['diff']);
+    final g = Game(type: j['type'], name: j['name'], diff: j['diff'], style: visualStyles.containsKey(j['style']) ? j['style'] : 'translucido', sil: j['sil'] ?? 'neutra');
     g.phase = Phase.values.byName(j['phase']);
     g.t = j['t'];
     g.pts = j['pts'];

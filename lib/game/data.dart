@@ -73,13 +73,13 @@ const Map<String, Offset> anchor = {
   'cer': Offset(200, 62), 'gar': Offset(200, 150), 'pul': Offset(158, 270), 'cor': Offset(214, 300),
   'hig': Offset(168, 366), 'est': Offset(252, 382), 'baz': Offset(290, 360), 'pan': Offset(232, 414),
   'rin': Offset(150, 432), 'int': Offset(200, 486), 'vej': Offset(200, 553), 'med': Offset(200, 240),
-  'pie': Offset(272, 520), 'mus': Offset(88, 300), 'hue': Offset(158, 690),
+  'pie': Offset(272, 520), 'mus': Offset(76, 300), 'hue': Offset(152, 692),
 };
 
 /// Etiquetas laterales: órgano, lado (true = izquierda), y.
 const List<(String, bool, double)> labels = [
   ('cer', true, 58), ('gar', true, 140), ('pul', true, 250), ('hig', true, 350), ('rin', true, 430),
-  ('mus', true, 505), ('hue', true, 680), ('med', false, 200), ('cor', false, 290), ('baz', false, 340),
+  ('mus', true, 470), ('hue', true, 680), ('med', false, 200), ('cor', false, 290), ('baz', false, 340),
   ('est', false, 385), ('pan', false, 430), ('int', false, 482), ('vej', false, 548), ('pie', false, 612),
 ];
 
@@ -169,7 +169,7 @@ class Difficulty {
 }
 
 const Map<String, Difficulty> difficulties = {
-  'easy': Difficulty('Anciano', .75, .7, 3, 'Defensas bajas y médicos sin prisa. Modo fácil.'),
+  'easy': Difficulty('Niño', .75, .7, 3, 'Un niño de 8 años: defensas todavía inmaduras y síntomas que se confunden con un catarro. Modo fácil.'),
   'norm': Difficulty('Adulto', 1, 1, 2, 'Un adulto sano de 40 años. Modo normal.'),
   'hard': Difficulty('Deportista', 1.3, 1.3, 1,
       'Defensas de hierro y revisiones médicas frecuentes. El cerebro se sella con un solo síntoma.'),
@@ -339,3 +339,15 @@ const List<Trait> traits = [
 ];
 
 final Map<String, Trait> traitById = {for (final t in traits) t.id: t};
+
+/// Estilos visuales del mapa del cuerpo.
+const Map<String, (String, String)> visualStyles = {
+  'translucido': ('Anatomía translúcida', 'Piel de cristal y órganos con volumen sobre un escáner.'),
+  'holograma': ('Holograma clínico', 'Líneas de luz cian, como un monitor médico de ciencia ficción.'),
+  'rayos': ('Radiografía', 'Huesos que brillan y órganos en penumbra.'),
+  'termica': ('Cámara térmica', 'La infección es calor; la fiebre tiñe todo el cuerpo.'),
+  'mapa': ('Mapa de campaña', 'El cuerpo como un continente con regiones y fronteras.'),
+};
+
+/// Siluetas elegibles (la infantil va con la dificultad Niño).
+const Map<String, String> silhouettes = {'neutra': 'Neutra', 'hombre': 'Masculina', 'mujer': 'Femenina'};

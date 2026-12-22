@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 import 'dart:ui' show Offset, Path, Rect, Color, Canvas, Paint, PaintingStyle, StrokeCap, MaskFilter, BlurStyle, PathOperation;
 
 import '../game/data.dart';
+import 'body_spec.dart';
+export 'body_spec.dart';
 
 /// Geometría del cuerpo (coordenadas del cuerpo: 400 x 780) y dibujo estático.
 class Part {
@@ -130,10 +132,12 @@ Path unionAll(Iterable<Path> ps) {
 }
 
 class Anatomy {
-  Anatomy._() {
+  Anatomy._(this.spec) {
     _build();
   }
-  static final Anatomy instance = Anatomy._();
+  final BodySpec spec;
+  static final Map<String, Anatomy> _cache = {};
+  static Anatomy of(String sil) => _cache.putIfAbsent(sil, () => Anatomy._(bodySpecs[sil] ?? bodySpecs['neutra']!));
 
   /// Orden de dibujo (de atrás hacia delante).
   static const drawOrder = ['pie', 'hue', 'med', 'mus', 'rin', 'int', 'vej', 'pan', 'est', 'hig', 'baz', 'pul', 'cor', 'gar', 'cer'];
@@ -144,7 +148,8 @@ class Anatomy {
   final Map<String, Path> visible = {}; // forma menos lo que tiene delante
   final Map<String, List<(Offset, double)>> colonies = {};
   final Map<String, List<(Path, Paint)>> details = {};
-  ui.Picture? _picture;
+  final List<Path> xray = [];
+  final Map<String, ui.Picture> _pictures = {};
 
   void _add(String k, Path p, Color c) => (parts[k] ??= []).add(Part(p, c));
   void _addSym(String k, Path p, Color c) {
@@ -164,23 +169,19 @@ class Anatomy {
   }
 
   void _build() {
-    // ---- Silueta (piel)
-    final head = Path()..addOval(Rect.fromCenter(center: const Offset(200, 72), width: 98, height: 116));
-    final neck = tube(const [Offset(200, 112), Offset(200, 178)], const [40, 48]);
-    final torso = svg('M100 188 C120 170 160 164 200 164 C240 164 280 170 300 188 C314 200 318 222 314 246 '
-        'C308 290 300 330 296 370 C292 410 294 450 292 490 C290 530 278 562 262 584 L138 584 '
-        'C122 562 110 530 108 490 C106 450 108 410 104 370 C100 330 92 290 86 246 C82 222 86 200 100 188 Z');
-    final arm = tube(const [Offset(108, 194), Offset(90, 262), Offset(80, 332), Offset(76, 402), Offset(70, 470), Offset(62, 538)],
-        const [38, 32, 28, 26, 22, 20]);
-    final hand = unionAll([
-      Path()..addOval(Rect.fromCenter(center: const Offset(58, 566), width: 30, height: 44)),
-      tube(const [Offset(66, 556), Offset(76, 576)], const [9, 7]),
-    ]);
-    final leg = tube(const [Offset(168, 556), Offset(165, 640), Offset(160, 700), Offset(157, 740)], const [62, 46, 34, 28]);
-    final foot = Path()..addOval(Rect.fromCenter(center: const Offset(150, 752), width: 50, height: 20));
-    final side = unionAll([arm, hand, leg, foot]);
-    silhouette = unionAll([head, neck, torso, side, mirror(side)]);
+    // ---- Silueta (piel): contorno anatómico continuo
+    final b = spec;
+    silhouette = b.outline();
     _add('pie', silhouette, organs['pie']!.color);
+    final (sh, el, wr) = (b.sh, b.el, b.wr);
+    final (hp, kn, an) = (b.hip, b.knee, b.ankle);
+    Offset nrm(Offset a, Offset c) {
+      final d = (c - a) / (c - a).distance;
+      return Offset(-d.dy, d.dx);
+    }
+    Offset dir(Offset a, Offset c) => (c - a) / (c - a).distance;
+    final n1 = nrm(sh, el), n2 = nrm(el, wr), nl = nrm(hp, kn), d2 = dir(el, wr), dl = dir(kn, an);
+    Offset lp(Offset a, Offset c, double t) => Offset.lerp(a, c, t)!;
 
     // ---- Huesos: costillas, clavículas, pelvis, tibias, rótulas
     const bone = Color(0xFFD9CCB2);
@@ -188,10 +189,23 @@ class Anatomy {
       final y = 206.0 + i * 19;
       _addSym('hue', tube([Offset(196, y), Offset(160 - i * 2.0, y - 6), Offset(128 + i * 1.5, y + 14), Offset(122 + i * 3.0, y + 34)], const [4.5, 4, 3]), bone);
     }
-    _addSym('hue', tube(const [Offset(194, 182), Offset(166, 188), Offset(140, 186), Offset(114, 194)], const [8, 7, 7]), bone);
+    _addSym('hue', tube([const Offset(194, 182), const Offset(166, 188), const Offset(140, 186), Offset(sh.dx + 4, sh.dy - 6)], const [8, 7, 7]), bone);
     _addSym('hue', svg('M196 522 C186 506 166 490 146 488 C132 488 126 504 130 520 C134 538 150 554 170 560 C182 562 190 554 194 546 Z'), bone);
-    _addSym('hue', tube(const [Offset(162, 662), Offset(160, 700), Offset(158, 734)], const [11, 9, 10]), bone);
-    _addSym('hue', Path()..addOval(Rect.fromCenter(center: const Offset(163, 648), width: 18, height: 20)), bone);
+    _addSym('hue', tube([kn + dl * 8, lp(kn, an, .5), an - dl * 4], const [11, 9, 10]), bone);
+    _addSym('hue', Path()..addOval(Rect.fromCenter(center: kn - const Offset(0, 6), width: 18, height: 20)), bone);
+    // huesos que solo se ven en la radiografía
+    for (final p in [
+      Path.combine(PathOperation.difference, Path()..addOval(Rect.fromCenter(center: const Offset(200, 64), width: b.headW * 1.86, height: 108)),
+          Path()..addOval(Rect.fromCenter(center: const Offset(200, 64), width: b.headW * 1.86 - 9, height: 99))),
+      tube([sh + dir(sh, el) * 6, el], const [9, 7]),
+      tube([el, wr], const [6, 7]),
+      tube([el + n2 * 4, wr + n2 * 4], const [4, 5]),
+      tube([hp + const Offset(-6, -4), kn - const Offset(0, 10)], const [13, 11]),
+      tube([kn + dl * 8 - nl * 9, an - nl * 7], const [4, 4]),
+    ]) {
+      xray.add(p);
+      xray.add(mirror(p));
+    }
 
     // ---- Médula espinal: vértebras + tronco encefálico; nervios como detalle
     const ver = Color(0xFFF0D46A);
@@ -200,10 +214,10 @@ class Anatomy {
       _add('med', Path()..addRRect(ui.RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(200, y), width: 15, height: 10), const ui.Radius.circular(3))), ver);
     }
     final nerves = [
-      [const Offset(200, 192), const Offset(150, 198), const Offset(108, 214), const Offset(86, 300), const Offset(78, 404), const Offset(64, 540)],
-      [const Offset(200, 548), const Offset(176, 570), const Offset(166, 640), const Offset(158, 738)],
+      [const Offset(200, 192), const Offset(150, 198), sh + const Offset(2, 16), lp(sh, el, .5), el, wr + d2 * 20],
+      [const Offset(200, 548), const Offset(176, 570), lp(hp, kn, .5) + const Offset(6, 0), kn, an],
       [const Offset(200, 300), const Offset(160, 312), const Offset(118, 330)],
-      [const Offset(200, 420), const Offset(160, 432), const Offset(116, 448)],
+      [const Offset(200, 420), const Offset(160, 432), const Offset(118, 448)],
     ];
     for (final n in nerves) {
       _detail('med', smoothStroke(n), ver, 1.6, alpha: .75);
@@ -211,24 +225,31 @@ class Anatomy {
     }
     _detail('med', smoothStroke(const [Offset(200, 96), Offset(200, 548)]), const Color(0xFFFFF3B0), 2.2, alpha: .9);
 
-    // ---- Músculos
+    // ---- Músculos (siguen las articulaciones de cada silueta)
     const mus = Color(0xFFB8425A);
-    for (final p in [
-      leaf(const Offset(112, 190), const Offset(94, 254), 24),
-      leaf(const Offset(94, 250), const Offset(80, 344), 22),
-      leaf(const Offset(80, 404), const Offset(68, 520), 17),
-      leaf(const Offset(170, 568), const Offset(164, 640), 38),
-      leaf(const Offset(148, 664), const Offset(152, 726), 14),
-    ]) {
+    final muscles = [
+      (sh - dir(sh, el) * 4 + n1 * 5, lp(sh, el, .34) + n1 * 5, b.wUp * .78),
+      (lp(sh, el, .3) - n1 * 2, lp(sh, el, .92), b.wUp * .6),
+      (el + d2 * 6 + n2 * 2, lp(el, wr, .72), b.wFore * .62),
+      (lp(hp, kn, .06) + nl * 6, lp(hp, kn, .9), b.wTh * .5),
+      (kn + dl * 10 + nl * 4, lp(kn, an, .78), b.wCalf * .42),
+    ];
+    for (final (a, c, w) in muscles) {
+      final p = leaf(a, c, w);
       _addSym('mus', p, mus);
-    }
-    for (final (a, b) in [(const Offset(108, 200), const Offset(94, 250)), (const Offset(92, 258), const Offset(82, 338)), (const Offset(170, 574), const Offset(164, 634)), (const Offset(78, 412), const Offset(69, 512))]) {
-      for (final s in [-4.0, 0.0, 4.0]) {
-        final p = smoothStroke([a + Offset(s, 0), Offset.lerp(a, b, .5)! + Offset(s * 1.4, 0), b + Offset(s * .6, 0)]);
-        _detail('mus', p, lighten(mus, .25), .8, alpha: .55);
-        _detail('mus', mirror(p), lighten(mus, .25), .8, alpha: .55);
+      final d = c - a, n = Offset(-d.dy, d.dx) / d.distance;
+      for (final s in [-.22, 0.0, .22]) {
+        final f = smoothStroke([a + d * .1 + n * w * s * .5, lp(a, c, .5) + n * w * s, c - d * .1 + n * w * s * .5]);
+        _detail('mus', f, lighten(mus, .25), .8, alpha: .55);
+        _detail('mus', mirror(f), lighten(mus, .25), .8, alpha: .55);
       }
     }
+    // relieves de la piel
+    for (final p in b.skinLines()) {
+      _detail('pie', p, const Color(0xFFFFE1D3), 1.1, alpha: .28);
+      _detail('pie', mirror(p), const Color(0xFFFFE1D3), 1.1, alpha: .28);
+    }
+    _detail('pie', Path()..addOval(Rect.fromCircle(center: const Offset(200, 432), radius: 2.6)), const Color(0xFFFFE1D3), 1.1, alpha: .35);
 
     // ---- Riñones y uréteres
     const kid = Color(0xFF9B2F46);
@@ -374,19 +395,60 @@ class Anatomy {
     return null;
   }
 
-  /// Dibujo estático del cuerpo, grabado una vez.
-  ui.Picture get picture => _picture ??= _record();
+  /// Dibujo estático del cuerpo para un estilo, grabado una vez.
+  ui.Picture picture(String style) => _pictures.putIfAbsent(style, () => _record(style));
 
-  ui.Picture _record() {
+  ui.Picture _record(String style) {
     final rec = ui.PictureRecorder();
     final c = Canvas(rec);
-    // halo y piel translúcida
+    switch (style) {
+      case 'holograma':
+        _holo(c);
+      case 'rayos':
+        _xray(c);
+      case 'termica':
+        _thermal(c);
+      case 'mapa':
+        _map(c);
+      default:
+        _translucent(c);
+    }
+    return rec.endRecording();
+  }
+
+  Iterable<(String, Part)> get _organParts sync* {
+    for (final k in drawOrder) {
+      if (k == 'pie') continue;
+      for (final p in parts[k]!) {
+        yield (k, p);
+      }
+    }
+  }
+
+  void _details(Canvas c, Color? tint, {double maxW = 99, double alpha = 1, Set<String> skip = const {}}) {
+    for (final k in drawOrder) {
+      if (skip.contains(k)) continue;
+      for (final (p, paint) in details[k] ?? const <(Path, Paint)>[]) {
+        if (tint == null) {
+          c.drawPath(p, paint);
+        } else {
+          c.drawPath(p, Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeCap = StrokeCap.round
+            ..strokeWidth = min(paint.strokeWidth, maxW)
+            ..color = tint.withValues(alpha: tint.a * alpha * paint.color.a));
+        }
+      }
+    }
+  }
+
+  void _translucent(Canvas c) {
     c.drawPath(silhouette, Paint()
       ..color = const Color(0xFFFF9F8A).withValues(alpha: .18)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 16));
     c.drawPath(silhouette, Paint()
       ..shader = ui.Gradient.linear(const Offset(0, 0), const Offset(0, 780),
-          [const Color(0xFFF2C9B4).withValues(alpha: .3), const Color(0xFFE0A88F).withValues(alpha: .18)]));
+          [const Color(0xFFF2C9B4).withValues(alpha: .32), const Color(0xFFE0A88F).withValues(alpha: .2)]));
     c.save();
     c.clipPath(silhouette);
     c.drawPath(silhouette, Paint()
@@ -409,7 +471,117 @@ class Anatomy {
         c.drawPath(p, paint);
       }
     }
-    return rec.endRecording();
+  }
+
+  void _holo(Canvas c) {
+    const cy = Color(0xFF39D0FF), li = Color(0xFF8EEAFF);
+    c.drawPath(silhouette, Paint()..color = cy.withValues(alpha: .05));
+    c.drawPath(silhouette, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 5
+      ..color = cy.withValues(alpha: .45)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5));
+    c.drawPath(silhouette, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..color = li);
+    _details(c, cy, maxW: 1.1, alpha: .35, skip: const {'pie'});
+    for (final (k, p) in _organParts) {
+      final weak = k == 'mus' || k == 'hue' || k == 'med';
+      c.drawPath(p.path, Paint()..color = cy.withValues(alpha: weak ? .04 : .09));
+      if (!weak) {
+        c.drawPath(p.path, Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3
+          ..color = cy.withValues(alpha: .35)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
+      }
+      c.drawPath(p.path, Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = weak ? .7 : 1.1
+        ..color = li.withValues(alpha: weak ? .45 : .9));
+    }
+  }
+
+  void _xray(Canvas c) {
+    const bw = Color(0xFFEEF6FF);
+    c.drawPath(silhouette, Paint()
+      ..color = const Color(0xFFA9C4DC).withValues(alpha: .16)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
+    c.drawPath(silhouette, Paint()
+      ..color = const Color(0xFFC9DCF0).withValues(alpha: .07));
+    for (final (k, p) in _organParts) {
+      if (k == 'hue' || k == 'med') continue;
+      final dense = k == 'cor' || k == 'hig' || k == 'baz' || k == 'rin';
+      c.drawPath(p.path, Paint()..color = const Color(0xFFC4D6E8).withValues(alpha: k == 'mus' ? .05 : dense ? .2 : .1));
+      c.drawPath(p.path, Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = .8
+        ..color = const Color(0xFFD8E8F8).withValues(alpha: .22));
+    }
+    final bones = [...parts['hue']!.map((p) => p.path), ...parts['med']!.map((p) => p.path), ...xray];
+    for (final p in bones) {
+      c.drawPath(p, Paint()
+        ..color = bw.withValues(alpha: .35)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
+    }
+    for (final p in bones) {
+      c.drawPath(p, Paint()
+        ..shader = ui.Gradient.linear(p.getBounds().topLeft, p.getBounds().bottomRight,
+            [bw.withValues(alpha: .95), const Color(0xFFB8CCE0).withValues(alpha: .75)]));
+    }
+  }
+
+  void _thermal(Canvas c) {
+    c.drawPath(silhouette, Paint()
+      ..shader = ui.Gradient.radial(const Offset(200, 330), 360, const [
+        Color(0xFFFFD23F), Color(0xFFFF6A2B), Color(0xFFC2185B), Color(0xFF3A0D6B),
+      ], const [0, .3, .62, 1])
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5));
+    for (final (k, p) in _organParts) {
+      if (k == 'hue' || k == 'mus') continue;
+      final b = p.path.getBounds();
+      c.drawPath(p.path, Paint()
+        ..shader = ui.Gradient.radial(b.topLeft + Offset(b.width * .45, b.height * .4), max(b.width, b.height) * .8,
+            [const Color(0xFFFFE066).withValues(alpha: .6), const Color(0xFFFF5722).withValues(alpha: .5)]));
+      c.drawPath(p.path, Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = const Color(0xFF2A0838).withValues(alpha: .5));
+    }
+    for (final p in parts['mus']!) {
+      c.drawPath(p.path, Paint()..color = const Color(0xFFFF8A3D).withValues(alpha: .35));
+    }
+  }
+
+  void _map(Canvas c) {
+    const land = Color(0xFFCBBD92), coast = Color(0xFFF4EAD0), border = Color(0xFFF6EFD9);
+    c.drawPath(silhouette, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 10
+      ..color = const Color(0xFF5A8FB0).withValues(alpha: .25)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
+    c.drawPath(silhouette, Paint()..color = land);
+    c.drawPath(silhouette, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4
+      ..color = coast);
+    _details(c, const Color(0xFF6B5A3A), maxW: 1.2, alpha: .45);
+    for (final (_, p) in _organParts) {
+      c.drawPath(p.path, Paint()..color = Color.lerp(p.color, land, .5)!);
+    }
+    final dash = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.3
+      ..color = border;
+    for (final k in drawOrder) {
+      if (k == 'pie') continue;
+      for (final m in visible[k]!.computeMetrics()) {
+        for (var d = 0.0; d < m.length; d += 7) {
+          c.drawPath(m.extractPath(d, min(d + 4, m.length)), dash);
+        }
+      }
+    }
   }
 
   static void paintPart(Canvas c, Path p, Color base) {

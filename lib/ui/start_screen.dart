@@ -14,7 +14,7 @@ class StartScreen extends StatefulWidget {
 }
 
 class _StartScreenState extends State<StartScreen> with SingleTickerProviderStateMixin {
-  String type = 'virus', diff = 'norm';
+  String type = 'virus', diff = 'norm', sil = 'neutra', style = 'translucido';
   final name = TextEditingController(text: 'Cepa K-42');
   late final AnimationController spin = AnimationController(vsync: this, duration: const Duration(seconds: 12))..repeat();
   Game? saved;
@@ -115,6 +115,27 @@ class _StartScreenState extends State<StartScreen> with SingleTickerProviderStat
                 ]),
                 const SizedBox(height: 8),
                 Text(difficulties[diff]!.desc, style: body(14, color: AppColors.mut)),
+                const SizedBox(height: 18),
+                Text('Cuerpo', style: body(14, color: AppColors.mut)),
+                const SizedBox(height: 6),
+                if (diff == 'easy')
+                  Text('El modo Niño usa siempre el cuerpo infantil.', style: body(14))
+                else
+                  SegmentedButton<String>(
+                    segments: [for (final e in silhouettes.entries) ButtonSegment(value: e.key, label: Text(e.value))],
+                    selected: {sil},
+                    showSelectedIcon: false,
+                    onSelectionChanged: (s) => setState(() => sil = s.first),
+                    style: ButtonStyle(
+                      backgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? pc : AppColors.panel),
+                      foregroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? AppColors.bg : AppColors.ink),
+                      minimumSize: const WidgetStatePropertyAll(Size(0, 46)),
+                    ),
+                  ),
+                const SizedBox(height: 18),
+                Text('Estilo del mapa (se puede cambiar durante la partida)', style: body(14, color: AppColors.mut)),
+                const SizedBox(height: 6),
+                StylePicker(value: style, accent: pc, onChanged: (v) => setState(() => style = v)),
                 const SizedBox(height: 20),
                 Panel(
                   child: Text.rich(TextSpan(style: body(15, color: AppColors.mut), children: [
@@ -138,7 +159,7 @@ class _StartScreenState extends State<StartScreen> with SingleTickerProviderStat
                     onPressed: () {
                       final n = name.text.trim().isEmpty ? 'Cepa K-42' : name.text.trim();
                       Storage.clear();
-                      _play(Game(type: type, name: n, diff: diff));
+                      _play(Game(type: type, name: n, diff: diff, sil: sil, style: style));
                     },
                     child: Text('Elegir punto de entrada', style: body(17, color: AppColors.bg, weight: 700)),
                   ),
@@ -241,5 +262,35 @@ class _TypeCard extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Selector de estilo visual del mapa.
+class StylePicker extends StatelessWidget {
+  const StylePicker({super.key, required this.value, required this.accent, required this.onChanged});
+  final String value;
+  final Color accent;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(spacing: 8, runSpacing: 8, children: [
+      for (final e in visualStyles.entries)
+        Tooltip(
+          message: e.value.$2,
+          child: ChoiceChip(
+            label: Text(e.value.$1),
+            selected: e.key == value,
+            showCheckmark: false,
+            onSelected: (_) => onChanged(e.key),
+            selectedColor: accent,
+            backgroundColor: AppColors.panel,
+            labelStyle: body(14, color: e.key == value ? AppColors.bg : AppColors.ink, weight: e.key == value ? 700 : 500),
+            side: BorderSide(color: e.key == value ? accent : AppColors.line),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+          ),
+        ),
+    ]);
   }
 }

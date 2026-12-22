@@ -282,6 +282,24 @@ class _TopBar extends StatelessWidget {
       decoration: const BoxDecoration(color: AppColors.panel, border: Border(bottom: BorderSide(color: AppColors.line))),
       child: Row(children: [
         IconButton(onPressed: onBack, icon: const Icon(Icons.arrow_back_rounded), tooltip: 'Menú (se guarda la partida)'),
+        PopupMenuButton<String>(
+          tooltip: 'Estilo del mapa',
+          icon: const Icon(Icons.palette_outlined),
+          color: AppColors.panel2,
+          initialValue: g.style,
+          onSelected: g.setStyle,
+          itemBuilder: (_) => [
+            for (final e in visualStyles.entries)
+              PopupMenuItem(
+                value: e.key,
+                child: Row(children: [
+                  Icon(e.key == g.style ? Icons.radio_button_checked : Icons.radio_button_off, size: 18, color: e.key == g.style ? pc : AppColors.mut),
+                  const SizedBox(width: 10),
+                  Text(e.value.$1, style: body(15)),
+                ]),
+              ),
+          ],
+        ),
         if (!narrow) ...[PathogenIcon(g.type, pc, size: 34), const SizedBox(width: 6)],
         if (!narrow) ...[
           Flexible(child: Text(g.name, style: display(16, color: pc, weight: 700), overflow: TextOverflow.ellipsis)),
